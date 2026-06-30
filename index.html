@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enseigne 3D — AGS ENSEIGNES · Configurateur</title>
+  <style>
+    :root { --navy:#0e1626; --navy2:#0b1220; --orange:#f15a24; --blue:#1c9ce2; --txt:#e8edf4; --muted:#9aa6b8; --line:rgba(255,255,255,0.10); }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    html, body, #root { width:100%; height:100%; overflow:hidden; background:var(--navy); }
+    canvas { display:block; }
+    body { font-family:system-ui,"Segoe UI",sans-serif; color:var(--txt); }
+    #ui { position:fixed; inset:0; pointer-events:none; }
+    #ui button, #ui input, #ui select, #ui label { pointer-events:auto; }
+
+    #hotspots { position:absolute; inset:0; }
+    .hotspot { position:absolute; top:0; left:0; will-change:transform; }
+    .pin { width:28px; height:28px; border-radius:50%; background:var(--orange); color:#fff; border:2px solid rgba(255,255,255,.85);
+      font-size:18px; line-height:1; cursor:pointer; display:grid; place-items:center; box-shadow:0 2px 10px rgba(0,0,0,.5); transition:transform .12s, background .12s; }
+    .pin:hover { transform:scale(1.12); }
+    .hotspot.open .pin { background:var(--blue); }
+    .card { position:absolute; left:36px; top:-8px; width:240px; background:rgba(12,18,30,.92); backdrop-filter:blur(6px);
+      border:1px solid var(--line); border-radius:12px; padding:12px 14px; box-shadow:0 10px 30px rgba(0,0,0,.55); display:none; }
+    .hotspot.open .card { display:block; }
+    .card h4 { font-size:14px; margin-bottom:4px; }
+    .card .desc { font-size:12px; color:var(--muted); line-height:1.45; margin-bottom:8px; }
+    .card table { width:100%; border-collapse:collapse; font-size:12px; }
+    .card td { padding:3px 0; border-top:1px solid var(--line); }
+    .card td:first-child { color:var(--muted); }
+    .card td:last-child { text-align:right; font-weight:600; }
+
+    .bar { position:absolute; display:flex; gap:8px; background:rgba(12,18,30,.85); backdrop-filter:blur(6px); border:1px solid var(--line); border-radius:999px; padding:6px; }
+    #modebar { top:18px; left:18px; }
+    #toolbar { bottom:18px; left:50%; transform:translateX(-50%); }
+    .bar button { background:transparent; color:var(--txt); border:none; cursor:pointer; font-size:13px; padding:8px 14px; border-radius:999px; }
+    .bar button:hover { background:rgba(255,255,255,.08); }
+    .bar button.active { background:var(--orange); color:#fff; }
+    #edit-hint { position:absolute; top:64px; left:18px; font-size:12px; color:var(--blue); background:rgba(12,18,30,.85);
+      border:1px solid var(--line); border-radius:8px; padding:7px 11px; display:none; }
+
+    #panel-toggle { position:absolute; top:18px; right:18px; background:var(--orange); color:#fff; border:none; cursor:pointer;
+      font-size:13px; font-weight:600; padding:10px 16px; border-radius:999px; box-shadow:0 4px 16px rgba(0,0,0,.45); }
+    #panel { position:absolute; top:0; right:0; height:100%; width:320px; background:rgba(11,18,32,.96); backdrop-filter:blur(8px);
+      border-left:1px solid var(--line); padding:18px; overflow-y:auto; transform:translateX(110%); transition:transform .25s; pointer-events:auto; }
+    #panel.open { transform:translateX(0); }
+    #panel h3 { font-size:15px; margin-bottom:4px; }
+    #panel .sub { font-size:12px; color:var(--muted); margin-bottom:14px; }
+    .group { margin-bottom:14px; padding-bottom:12px; border-bottom:1px solid var(--line); }
+    .group > .title { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--orange); margin-bottom:9px; }
+    .ctrl { margin-bottom:8px; }
+    .ctrl > label { display:block; font-size:12px; color:var(--muted); margin-bottom:3px; }
+    .ctrl .inputs { display:flex; align-items:center; gap:8px; }
+    .ctrl input[type="range"] { flex:1; accent-color:var(--orange); }
+    .ctrl input[type="number"] { width:66px; background:var(--navy2); color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:5px 6px; font-size:12px; }
+    .row { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; gap:10px; }
+    .row > span { font-size:13px; }
+    input[type="color"] { width:38px; height:26px; border:1px solid var(--line); border-radius:6px; background:none; cursor:pointer; }
+    select, input[type="text"] { width:100%; background:var(--navy2); color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:7px 9px; font-size:13px; margin-bottom:8px; }
+    .units { display:flex; gap:6px; }
+    .units button { flex:1; background:var(--navy2); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px; cursor:pointer; font-size:13px; }
+    .units button.active { background:var(--orange); color:#fff; border-color:var(--orange); }
+    #panel .close { position:absolute; top:12px; right:14px; background:none; border:none; color:var(--muted); font-size:20px; cursor:pointer; }
+    .hint { position:absolute; bottom:18px; left:18px; font-size:11px; color:var(--muted); max-width:40%; }
+
+    /* ── Écran d'accueil (assistant) ── */
+    #start { position:fixed; inset:0; z-index:50; background:radial-gradient(circle at 50% 28%, #16243a, #0a0f1a 72%); display:flex; align-items:center; justify-content:center; padding:24px; }
+    .start-inner { width:min(920px,94vw); text-align:center; }
+    #start .logo-mark { font-size:13px; letter-spacing:.12em; color:var(--orange); text-transform:uppercase; margin-bottom:14px; }
+    #start h1 { font-size:30px; margin-bottom:8px; }
+    #start .lead { color:var(--muted); margin-bottom:28px; font-size:14px; }
+    .type-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:14px; }
+    .type-card { background:rgba(255,255,255,.04); border:1px solid var(--line); border-radius:14px; padding:22px 16px; cursor:pointer; color:var(--txt); text-align:left; transition:.15s; }
+    .type-card:hover { border-color:var(--orange); background:rgba(241,90,36,.08); transform:translateY(-2px); }
+    .type-card .ic { font-size:28px; margin-bottom:10px; display:block; }
+    .type-card .name { font-weight:600; font-size:15px; margin-bottom:4px; }
+    .type-card .desc { font-size:12px; color:var(--muted); line-height:1.4; }
+    .type-card.soon { opacity:.45; cursor:not-allowed; }
+    .type-card.soon:hover { border-color:var(--line); background:rgba(255,255,255,.04); transform:none; }
+    .badge-soon { display:inline-block; font-size:10px; background:rgba(255,255,255,.1); padding:1px 6px; border-radius:99px; margin-left:6px; vertical-align:middle; }
+    .start-options { display:grid; grid-template-columns:1fr 1fr; gap:16px; max-width:560px; margin:0 auto; }
+    .start-options button { background:rgba(255,255,255,.04); border:1px solid var(--line); border-radius:14px; padding:30px 20px; cursor:pointer; color:var(--txt); transition:.15s; }
+    .start-options button:hover { border-color:var(--orange); background:rgba(241,90,36,.08); transform:translateY(-2px); }
+    .start-options .ic { font-size:30px; display:block; margin-bottom:10px; }
+    .start-options .name { font-weight:600; font-size:15px; margin-bottom:4px; }
+    .start-options .desc { font-size:12px; color:var(--muted); }
+    #start-back { margin-top:22px; background:none; border:none; color:var(--muted); cursor:pointer; font-size:13px; }
+    #restart { width:100%; margin-bottom:14px; background:var(--navy2); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px; cursor:pointer; font-size:13px; }
+  </style>
+  <script type="importmap">
+  { "imports": { "three":"https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/" } }
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <div id="ui">
+    <div id="hotspots"></div>
+    <div id="modebar" class="bar">
+      <button id="mode-play" class="active">▶ Aperçu</button>
+      <button id="mode-edit">✏ Édition</button>
+    </div>
+    <div id="edit-hint">Édition : clic gauche = déplacer un élément · clic milieu = tourner (3D) · clic droit = déplacer la vue · molette = zoom</div>
+    <div id="toolbar" class="bar">
+      <button id="btn-rotate">⟳ Rotation auto</button>
+      <button id="btn-reset">⌖ Reset caméra</button>
+      <button id="btn-pins" class="active">◉ Masquer les points</button>
+    </div>
+    <button id="panel-toggle">⚙ Personnaliser</button>
+
+    <div id="panel">
+      <button class="close" id="panel-close">×</button>
+      <button id="restart">↩ Changer de type d'enseigne</button>
+      <h3>Configurateur d'enseigne</h3>
+      <div class="sub">Dimensions à l'échelle réelle.</div>
+
+      <div class="group"><span class="title">Unités</span>
+        <div class="units"><button id="u-m" class="active">Mètres</button><button id="u-ft">Pieds</button></div>
+      </div>
+
+      <div class="group"><span class="title">Type d'enseigne</span>
+        <select id="sign-type">
+          <option value="channel">Lettres-boîtier</option>
+          <option value="pushthrough">Push Through (rétroéclairé)</option>
+          <option value="drapeau">Drapeau (double face)</option>
+        </select>
+        <div class="row" id="glow-row" style="display:none"><span>Couleur du halo</span><input type="color" id="glow-color" value="#ffffff"></div>
+      </div>
+
+      <div class="group"><span class="title">Cadre / panneau</span>
+        <select id="frame-shape">
+          <option value="rectangle">Rectangle</option><option value="rounded">Rectangle arrondi</option>
+          <option value="stadium">Pilule / ovale</option><option value="ellipse">Ellipse</option>
+          <option value="circle">Cercle</option><option value="triangle">Triangle</option><option value="hexagon">Hexagone</option>
+        </select>
+        <div id="g-frame"></div>
+      </div>
+
+      <div class="group"><span class="title">Logo (les 2 carrés)</span><div id="g-logo"></div></div>
+
+      <div class="group"><span class="title">Logo image (PNG / photo)</span>
+        <input type="file" id="logo-file" accept="image/*" style="width:100%;font-size:12px;color:var(--muted);margin-bottom:8px">
+        <div id="g-logoimg"></div>
+        <button id="logo-remove" style="display:none;width:100%;margin-top:6px;background:#3a1a1a;color:#ff9b8a;border:1px solid var(--line);border-radius:6px;padding:6px;cursor:pointer">Retirer l'image</button>
+      </div>
+
+      <div class="group"><span class="title">Photo de façade (simulation)</span>
+        <input type="file" id="facade-file" accept="image/*" style="width:100%;font-size:12px;color:var(--muted);margin-bottom:8px">
+        <div id="g-facade"></div>
+        <button id="facade-remove" style="display:none;width:100%;margin-top:6px;background:#3a1a1a;color:#ff9b8a;border:1px solid var(--line);border-radius:6px;padding:6px;cursor:pointer">Retirer la façade</button>
+      </div>
+
+      <div class="group"><span class="title">Zone d'implantation (sur la façade)</span>
+        <div id="g-zone"></div>
+        <div class="row"><span>Afficher la zone</span><input type="checkbox" id="zone-show" checked></div>
+        <button id="zone-fit" style="width:100%;margin-top:4px;background:var(--orange);color:#fff;border:none;border-radius:8px;padding:9px;cursor:pointer;font-size:13px;font-weight:600">Adapter l'enseigne à la zone</button>
+      </div>
+
+      <div class="group"><span class="title">Placement global (toute l'enseigne)</span>
+        <div id="g-global"></div>
+      </div>
+
+      <div class="group"><span class="title">Texte principal</span>
+        <input type="text" id="txt-content" value="AGS" maxlength="16">
+        <select id="txt-font">
+          <option value="helvetiker_bold">Helvetiker Gras</option><option value="helvetiker_regular">Helvetiker Régulier</option>
+          <option value="optimer_bold">Optimer Gras</option><option value="gentilis_bold">Gentilis Gras</option>
+        </select>
+        <div id="g-text"></div>
+      </div>
+
+      <div class="group"><span class="title">Sous-texte</span>
+        <input type="text" id="sub-content" value="ENSEIGNES" maxlength="20">
+        <div id="g-sub"></div>
+      </div>
+
+      <div class="group"><span class="title">Textes additionnels</span>
+        <div id="g-extras"></div>
+        <button id="add-text" style="width:100%;background:var(--navy2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:9px;cursor:pointer;font-size:13px">+ Ajouter un texte</button>
+      </div>
+
+      <div class="group"><span class="title">Calques (afficher / masquer)</span>
+        <div class="row"><span>Panneau</span><input type="checkbox" id="lay-panel" checked></div>
+        <div class="row"><span>Cadre</span><input type="checkbox" id="lay-trim" checked></div>
+        <div class="row"><span>Logo</span><input type="checkbox" id="lay-logo" checked></div>
+        <div class="row"><span>Texte</span><input type="checkbox" id="lay-text" checked></div>
+        <div class="row"><span>Sous-texte</span><input type="checkbox" id="lay-sub" checked></div>
+        <div class="row"><span>Particules</span><input type="checkbox" id="lay-particles" checked></div>
+      </div>
+
+      <div class="group"><span class="title">Couleurs</span>
+        <div class="row"><span>Texte principal</span><input type="color" id="col-letters" value="#ffffff"></div>
+        <div class="row"><span>Sous-texte</span><input type="color" id="col-sub" value="#aab3c2"></div>
+        <div class="row"><span>Carré orange</span><input type="color" id="col-orange" value="#f15a24"></div>
+        <div class="row"><span>Carré bleu</span><input type="color" id="col-blue" value="#1c9ce2"></div>
+        <div class="row"><span>Panneau</span><input type="color" id="col-panel" value="#0b1220"></div>
+      </div>
+
+      <div class="group"><span class="title">Finition du texte</span>
+        <select id="finish-letters">
+          <option value="brosse">Métal brossé</option><option value="brillant">Brillant / laqué</option>
+          <option value="mat">Mat</option><option value="neon">Néon rétroéclairé</option>
+        </select>
+      </div>
+
+      <div class="group" style="border-bottom:none"><span class="title">Ambiance</span>
+        <div class="row"><span>Lumières pulsées</span><input type="checkbox" id="chk-pulse" checked></div>
+      </div>
+    </div>
+
+    <div class="hint">Aperçu : orbite à la souris · Édition : glisse les éléments · Clique un « + »</div>
+  </div>
+
+  <div id="start">
+    <div class="start-inner">
+      <div id="start-step1">
+        <div class="logo-mark">AGS Enseignes · Configurateur</div>
+        <h1>Quel type d'enseigne souhaitez-vous créer ?</h1>
+        <div class="lead">Choisissez un type pour démarrer votre conception en 3D.</div>
+        <div class="type-cards">
+          <button class="type-card" data-type="channel"><span class="ic">🔠</span><span class="name">Lettres-boîtier</span><span class="desc">Lettres en relief, faces métal ou acrylique, rétroéclairage LED.</span></button>
+          <button class="type-card" data-type="pushthrough"><span class="ic">💡</span><span class="name">Push Through</span><span class="desc">Acrylique poussé à travers une face opaque, effet rétroéclairé.</span></button>
+          <button class="type-card" data-type="neon"><span class="ic">✨</span><span class="name">Néon</span><span class="desc">Lettres lumineuses façon tube néon, dans vos couleurs.</span></button>
+          <button class="type-card" data-type="drapeau"><span class="ic">🚩</span><span class="name">Drapeau</span><span class="desc">Enseigne en saillie, double face, montée sur bras (1 × 1,20 m).</span></button>
+          <button class="type-card soon" disabled><span class="ic">🧊</span><span class="name">Caisson lumineux <span class="badge-soon">Bientôt</span></span><span class="desc">Boîtier à face plexi diffusante éclairée de l'intérieur.</span></button>
+          <button class="type-card soon" disabled><span class="ic">🖼️</span><span class="name">Panneau imprimé <span class="badge-soon">Bientôt</span></span><span class="desc">Surface plane imprimée — idéal pour un logo en image.</span></button>
+        </div>
+      </div>
+      <div id="start-step2" style="display:none">
+        <div class="logo-mark">AGS Enseignes · Configurateur</div>
+        <h1>Comment voulez-vous commencer ?</h1>
+        <div class="lead">Partez de votre logo, ou d'un modèle prêt à personnaliser.</div>
+        <div class="start-options">
+          <button id="opt-logo"><span class="ic">⬆️</span><span class="name">Ajouter mon logo</span><span class="desc">Importez une image (PNG / JPG) de votre logo.</span></button>
+          <button id="opt-model"><span class="ic">🎨</span><span class="name">Partir d'un modèle existant</span><span class="desc">Démarrez du modèle AGS et personnalisez tout.</span></button>
+        </div>
+        <button id="start-back">← Changer de type</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+import * as THREE from 'three';
+import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const M_FT = 3.280839895;
+const signConfig = {
+  units: 'm',
+  frame: { w: 4.0, h: 1.2, d: 0.15, shape: 'rectangle' },
+  logo:  { x: -1.35, y: 0.0, scale: 0.42 },
+  text:  { content: 'AGS', font: 'helvetiker_bold', size: 0.55, depth: 0.12, x: 0.45, y: 0.08 },
+  sub:   { content: 'ENSEIGNES', size: 0.15, x: 0.45, y: -0.40 },
+  extras: [],
+  logoImg: { scale: 1.0, x: -1.3, y: 0.0, aspect: 1 },
+  facade: { width: 8, x: 0, y: 1.5, aspect: 1.5 },
+  global: { x: 0, y: 0, scale: 1 },
+  zone: { w: 4, h: 1.2, x: 0, y: 1.5, show: true },
+  signType: 'channel',
+  glow: { color: '#ffffff', intensity: 1.7 },
+};
+const layers = { panel:true, trim:true, bolts:true, logo:true, text:true, sub:true, particles:true };
+
+// ── Scène ──
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0e1626);
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 1000);
+const CAM_START = new THREE.Vector3(0, 0.25, 6.2), TARGET_START = new THREE.Vector3(0,0,0);
+const DRAPEAU_MOUNT_Y = 2.70;  // hauteur de fixation au mur (m)
+const DRAPEAU_CAM = new THREE.Vector3(2.7, 1.55, 4.2), DRAPEAU_TARGET = new THREE.Vector3(0.1, 2.55, 0);
+camera.position.copy(CAM_START);
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(devicePixelRatio);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.3;
+document.getElementById('root').appendChild(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.05;
+controls.minDistance = 1.2; controls.maxDistance = 70; controls.maxPolarAngle = Math.PI/1.7;
+controls.target.copy(TARGET_START); controls.autoRotateSpeed = 0.9;
+controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN }; // milieu = orbite 3D
+// empêche le défilement-auto du clic milieu
+renderer.domElement.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+
+// ── Lumières ──
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+const keyLight = new THREE.DirectionalLight(0xffffff, 2.5);
+keyLight.position.set(2,5,5); keyLight.castShadow = true; keyLight.shadow.mapSize.set(2048,2048);
+Object.assign(keyLight.shadow.camera, { near:0.1, far:60, left:-20, right:20, top:14, bottom:-14 }); keyLight.shadow.bias = -0.0005; scene.add(keyLight);
+const fillLight = new THREE.DirectionalLight(0x4ab3e8, 0.8); fillLight.position.set(-4,2,4); scene.add(fillLight);
+const rimLight = new THREE.DirectionalLight(0xf15a24, 0.6); rimLight.position.set(0,-1,-4); scene.add(rimLight);
+const blueLight = new THREE.PointLight(0x1c9ce2, 2, 9); blueLight.position.set(-2,0.6,1.8); scene.add(blueLight);
+const orangeLight = new THREE.PointLight(0xf15a24, 2, 9); orangeLight.position.set(2,0.6,1.8); scene.add(orangeLight);
+
+// ── Matériaux ──
+const M = {
+  letters: new THREE.MeshStandardMaterial({ color:0xffffff, roughness:0.4, metalness:0.2 }),
+  lettersSide: new THREE.MeshStandardMaterial({ color:0x2a3140, roughness:0.5, metalness:0.6 }),
+  sub: new THREE.MeshStandardMaterial({ color:0xaab3c2, roughness:0.45, metalness:0.3 }),
+  subSide: new THREE.MeshStandardMaterial({ color:0x2a3140, roughness:0.5, metalness:0.5 }),
+  orange: new THREE.MeshStandardMaterial({ color:0xf15a24, roughness:0.3, metalness:0.6 }),
+  blue: new THREE.MeshStandardMaterial({ color:0x1c9ce2, roughness:0.3, metalness:0.6 }),
+  panel: new THREE.MeshStandardMaterial({ color:0x0b1220, roughness:0.35, metalness:0.85 }),
+  trim: new THREE.MeshStandardMaterial({ color:0xa0a8b0, roughness:0.15, metalness:0.95 }),
+};
+
+const wall = new THREE.Mesh(new THREE.PlaneGeometry(120,60), new THREE.MeshStandardMaterial({ color:0x0c1220, roughness:0.95 }));
+wall.position.z = -2; wall.receiveShadow = true; scene.add(wall);
+// Mur de fixation pour le modèle Drapeau (plan vertical à gauche, face +X)
+const drapeauWall = new THREE.Mesh(new THREE.PlaneGeometry(8,6), new THREE.MeshStandardMaterial({ color:0x848a93, roughness:0.92, metalness:0.0, emissive:0x40454d }));
+drapeauWall.rotation.y = -Math.PI/2; drapeauWall.receiveShadow = true; drapeauWall.visible = false; scene.add(drapeauWall);
+const facade = new THREE.Mesh(new THREE.PlaneGeometry(1,1), new THREE.MeshBasicMaterial({ color:0x1a2230 }));
+facade.visible = false; scene.add(facade);
+const zoneLine = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1,1)), new THREE.LineBasicMaterial({ color:0xf15a24 }));
+scene.add(zoneLine);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(120,80), new THREE.MeshStandardMaterial({ color:0x0a0f1a, roughness:0.85 }));
+floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+
+// ── Groupe racine de l'enseigne (poignée globale : déplacer/redimensionner en bloc) ──
+const signRoot = new THREE.Group(); scene.add(signRoot);
+const backGroup = new THREE.Group(); signRoot.add(backGroup);     // verso (double face, type Drapeau)
+const bracketGroup = new THREE.Group(); bracketGroup.visible=false; signRoot.add(bracketGroup); // bras de fixation
+
+// ── Cadre / formes ──
+const panel = new THREE.Mesh(new THREE.BoxGeometry(1,1,1), M.panel); panel.castShadow = panel.receiveShadow = true; signRoot.add(panel);
+const trim = new THREE.Mesh(new THREE.BoxGeometry(1,1,1), M.trim); signRoot.add(trim);
+const boltsGroup = new THREE.Group(); signRoot.add(boltsGroup);
+const divider = new THREE.Mesh(new THREE.BoxGeometry(0.02,1,0.04), new THREE.MeshStandardMaterial({ color:0x555a70, roughness:0.3, metalness:0.7 })); signRoot.add(divider);
+const boltGeo = new THREE.CylinderGeometry(0.025,0.025,0.12,10);
+const boltMat = new THREE.MeshStandardMaterial({ color:0xc0c8d0, roughness:0.15, metalness:0.95 });
+
+function roundedRectPath(s,w,h,r){ const hw=w/2,hh=h/2; r=Math.min(r,hw,hh);
+  s.moveTo(-hw+r,-hh); s.lineTo(hw-r,-hh); s.quadraticCurveTo(hw,-hh,hw,-hh+r);
+  s.lineTo(hw,hh-r); s.quadraticCurveTo(hw,hh,hw-r,hh); s.lineTo(-hw+r,hh);
+  s.quadraticCurveTo(-hw,hh,-hw,hh-r); s.lineTo(-hw,-hh+r); s.quadraticCurveTo(-hw,-hh,-hw+r,-hh); }
+function shapePath(shape,w,h){ const s=new THREE.Shape(),hw=w/2,hh=h/2;
+  if(shape==='ellipse'||shape==='circle'){ const rx=shape==='circle'?Math.min(hw,hh):hw, ry=shape==='circle'?Math.min(hw,hh):hh; s.absellipse(0,0,rx,ry,0,Math.PI*2,false,0); }
+  else if(shape==='triangle'){ s.moveTo(0,hh); s.lineTo(hw,-hh); s.lineTo(-hw,-hh); s.closePath(); }
+  else if(shape==='hexagon'){ for(let i=0;i<6;i++){ const a=Math.PI/6+i*Math.PI/3,x=Math.cos(a)*hw,y=Math.sin(a)*hh; i?s.lineTo(x,y):s.moveTo(x,y);} s.closePath(); }
+  else { let r=0; if(shape==='rounded')r=Math.min(hw,hh)*0.25; if(shape==='stadium')r=Math.min(hw,hh); roundedRectPath(s,w,h,r); }
+  return s; }
+function makePanelGeo(shape,w,h,d){ if(shape==='rectangle')return new THREE.BoxGeometry(w,h,d);
+  const g=new THREE.ExtrudeGeometry(shapePath(shape,w,h),{ depth:d, bevelEnabled:false, curveSegments:28 }); g.translate(0,0,-d/2); return g; }
+function buildFrame(){
+  const { w,h,d,shape } = signConfig.frame;
+  panel.geometry.dispose(); panel.geometry = makePanelGeo(shape,w,h,d); panel.position.set(0,0,-d/2);   // face avant à z=0
+  trim.geometry.dispose(); trim.geometry = makePanelGeo(shape,w+0.12,h+0.12,Math.max(0.05,d*0.5)); trim.position.set(0,0,panel.position.z-0.05);
+  floor.position.y = -h/2 - 0.25;
+  boltsGroup.clear(); // pas de vis apparentes
+  applyLayers(); updateAnchors(); buildBracket();
+}
+
+// ── Logo ──
+const sqSize=2.2, sqDepth=0.55, overlap=0.55;
+function makeSquareFrame(size,depth,material){ const g=new THREE.Group(),t=size*0.10;
+  [{w:size,h:t,x:0,y:(size-t)/2},{w:size,h:t,x:0,y:-(size-t)/2},{w:t,h:size-t*2,x:-(size-t)/2,y:0},{w:t,h:size-t*2,x:(size-t)/2,y:0}]
+   .forEach(s=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(s.w,s.h,depth),material); m.position.set(s.x,s.y,depth/2); m.castShadow=true; g.add(m); }); return g; }
+const iconGroup = new THREE.Group();
+iconGroup.add(makeSquareFrame(sqSize,sqDepth,M.orange).translateX(-overlap/2).translateY(overlap/2));
+const _blue = makeSquareFrame(sqSize,sqDepth,M.blue); _blue.position.set(overlap/2,-overlap/2,0.1); iconGroup.add(_blue);
+signRoot.add(iconGroup);
+iconGroup.userData.onMove = (x,y) => { signConfig.logo.x=x; signConfig.logo.y=y; iconGroup.position.x=x; iconGroup.position.y=y; lengthCtrls.forEach(sync); updateAnchors(); };
+iconGroup.userData.highlightMats = [M.orange, M.blue];
+function applyLogo(){ const l=signConfig.logo; iconGroup.position.set(l.x,l.y,0.001); iconGroup.scale.setScalar(l.scale); updateAnchors(); rebuildBack(); }
+
+// ── Polices + textes (avec holders déplaçables) ──
+const FONT_SRC = {
+  helvetiker_bold:'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json',
+  helvetiker_regular:'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_regular.typeface.json',
+  optimer_bold:'https://unpkg.com/three@0.160.0/examples/fonts/optimer_bold.typeface.json',
+  gentilis_bold:'https://unpkg.com/three@0.160.0/examples/fonts/gentilis_bold.typeface.json',
+};
+const FONTS = {};
+let agsHolder = null, subHolder = null;
+let logoImgHolder = null, logoImgMat = null, logoImgTex = null;
+let facadeTex = null;
+
+function makeTextHolder(content, font, size, depth, mats, z) {
+  const geo = new TextGeometry(content, { font, size, height:depth, depth, curveSegments:10,
+    bevelEnabled:true, bevelThickness:depth*0.1, bevelSize:depth*0.08, bevelSegments:3 });
+  geo.computeBoundingBox(); const bb = geo.boundingBox;
+  const mesh = new THREE.Mesh(geo, mats);
+  mesh.position.set(-(bb.max.x+bb.min.x)/2, -(bb.max.y+bb.min.y)/2, 0); mesh.castShadow = true;
+  const holder = new THREE.Group(); holder.add(mesh); holder.position.z = z; return holder;
+}
+function buildLetters(){
+  const c = signConfig.text, sc = signConfig.sub;
+  const font = FONTS[c.font] || FONTS.helvetiker_bold, subFont = FONTS.helvetiker_regular || font;
+  if (!font) return;
+  if (agsHolder){ agsHolder.removeFromParent(); agsHolder.children[0].geometry.dispose(); }
+  if (subHolder){ subHolder.removeFromParent(); subHolder.children[0].geometry.dispose(); subHolder=null; }
+
+  agsHolder = makeTextHolder(c.content||'AGS', font, c.size, c.depth, [M.letters,M.lettersSide], 0.001);
+  agsHolder.position.x = c.x; agsHolder.position.y = c.y;
+  agsHolder.userData.onMove = (x,y)=>{ c.x=x; c.y=y; agsHolder.position.x=x; agsHolder.position.y=y; lengthCtrls.forEach(sync); updateAnchors(); };
+  agsHolder.userData.highlightMats = [M.letters];
+  signRoot.add(agsHolder);
+
+  if (sc.content){
+    subHolder = makeTextHolder(sc.content, subFont, sc.size, c.depth, [M.sub,M.subSide], 0.001);
+    subHolder.position.x = sc.x; subHolder.position.y = sc.y;
+    subHolder.userData.onMove = (x,y)=>{ sc.x=x; sc.y=y; subHolder.position.x=x; subHolder.position.y=y; lengthCtrls.forEach(sync); updateAnchors(); };
+    subHolder.userData.highlightMats = [M.sub];
+    signRoot.add(subHolder);
+  }
+  updateAnchors(); applyLayers(); renderCards(); rebuildBack();
+}
+
+// ── Calques ──
+function applyLayers(){
+  panel.visible=layers.panel; trim.visible=layers.trim; boltsGroup.visible=layers.bolts;
+  iconGroup.visible=layers.logo; divider.visible=layers.logo;
+  if (agsHolder) agsHolder.visible=layers.text; if (subHolder) subHolder.visible=layers.sub;
+  particles.visible=layers.particles;
+}
+
+// ── Textes additionnels (holders + matériau propre) ──
+let extraId = 0;
+const extraHolders = {};
+function buildExtra(item){
+  const font = FONTS[signConfig.text.font] || FONTS.helvetiker_bold;
+  if (extraHolders[item.id]){ extraHolders[item.id].removeFromParent(); extraHolders[item.id].children[0].geometry.dispose(); delete extraHolders[item.id]; }
+  if (!font || !item.content) return;
+  const h = makeTextHolder(item.content, font, item.size, item.depth, [item._mat, M.lettersSide], 0.04);
+  h.position.x = item.x; h.position.y = item.y;
+  h.userData.onMove = (x,y)=>{ item.x=x; item.y=y; h.position.x=x; h.position.y=y; lengthCtrls.forEach(sync); };
+  h.userData.highlightMats = [item._mat];
+  signRoot.add(h); extraHolders[item.id] = h; rebuildBack();
+}
+function rebuildAllExtras(){ signConfig.extras.forEach(buildExtra); }
+
+// ── Logo image (texture sur plan déplaçable) ──
+function buildLogoImg(){
+  const cfg = signConfig.logoImg;
+  if (logoImgHolder){ logoImgHolder.removeFromParent(); logoImgHolder.children[0].geometry.dispose(); logoImgHolder=null; }
+  if (!logoImgTex) return;
+  const w = cfg.scale, h = cfg.scale / (cfg.aspect||1);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), logoImgMat);
+  const holder = new THREE.Group(); holder.add(mesh); holder.position.set(cfg.x, cfg.y, 0.002);
+  holder.userData.onMove = (x,y)=>{ cfg.x=x; cfg.y=y; holder.position.x=x; holder.position.y=y; lengthCtrls.forEach(sync); };
+  holder.userData.highlightMats = [logoImgMat];
+  signRoot.add(holder); logoImgHolder = holder; rebuildBack();
+}
+
+// ── Poignée globale (déplacer / redimensionner toute l'enseigne) ──
+function applyGlobal(){ const g=signConfig.global; signRoot.position.set(g.x, g.y, 0); signRoot.scale.setScalar(g.scale); }
+function setDrapeauView(){ camera.position.copy(DRAPEAU_CAM); controls.target.copy(DRAPEAU_TARGET); controls.update(); }
+
+// ── Zone d'implantation (espace de travail défini sur la façade) ──
+function buildZone(){ const z=signConfig.zone; zoneLine.visible=z.show; zoneLine.geometry.dispose();
+  zoneLine.geometry=new THREE.EdgesGeometry(new THREE.PlaneGeometry(z.w, z.h)); zoneLine.position.set(z.x, z.y, -0.5); }
+function fitToZone(){ const z=signConfig.zone, f=signConfig.frame; const s=Math.min(z.w/f.w, z.h/f.h);
+  signConfig.global.scale=s; signConfig.global.x=z.x; signConfig.global.y=z.y; applyGlobal(); lengthCtrls.forEach(sync); scaleSyncs.forEach(f=>f()); }
+
+// ── Photo de façade (décor de fond) ──
+function buildFacade(){
+  const cfg = signConfig.facade;
+  if (!facadeTex){ facade.visible = false; wall.visible = true; return; }
+  facade.visible = true; wall.visible = false;
+  const w = cfg.width, h = cfg.width / (cfg.aspect||1);
+  facade.geometry.dispose(); facade.geometry = new THREE.PlaneGeometry(w, h);
+  facade.position.set(cfg.x, cfg.y, -0.6);
+}
+
+// ── Hotspots ──
+const HOTSPOTS = [
+  { id:'lettres', label:'Texte', anchor:new THREE.Vector3(), desc:'Lettres-boîtier rétroéclairées LED.', specs:{ 'Type':'Lettres-boîtier','Matériau':'Alu + face PMMA' }, dyn:true },
+  { id:'orange', label:'Carré orange', anchor:new THREE.Vector3(), desc:'Profilé en contour, couleur de marque.', specs:{ 'Matériau':'Profilé alu laqué','Forme':'Contour évidé' } },
+  { id:'bleu', label:'Carré bleu', anchor:new THREE.Vector3(), desc:'Second contour imbriqué — logo AGS.', specs:{ 'Matériau':'Profilé alu laqué','Forme':'Contour évidé' } },
+  { id:'panneau', label:'Panneau', anchor:new THREE.Vector3(), desc:'Support du lettrage, fixé au mur.', specs:{ 'Matériau':'Dibond (alu composite)' }, dynFrame:true },
+];
+const hotspotsEl = document.getElementById('hotspots');
+HOTSPOTS.forEach(hs=>{
+  const el=document.createElement('div'); el.className='hotspot';
+  el.innerHTML=`<button class="pin">+</button><div class="card"><h4>${hs.label}</h4><p class="desc">${hs.desc}</p><table></table></div>`;
+  el.querySelector('.pin').addEventListener('click',()=>{ const o=el.classList.contains('open'); document.querySelectorAll('.hotspot.open').forEach(x=>x.classList.remove('open')); if(!o)el.classList.add('open'); renderCards(); });
+  hotspotsEl.appendChild(el); hs.el=el; hs.tableEl=el.querySelector('table');
+});
+function fmt(m){ return signConfig.units==='m'?m.toFixed(2)+' m':(m*M_FT).toFixed(2)+' pi'; }
+function renderCards(){ HOTSPOTS.forEach(hs=>{ const s={...hs.specs};
+  if(hs.dyn){ s['Taille']=fmt(signConfig.text.size); s['Épaisseur']=fmt(signConfig.text.depth); }
+  if(hs.dynFrame){ s['Dimensions']=fmt(signConfig.frame.w)+' × '+fmt(signConfig.frame.h); s['Épaisseur']=fmt(signConfig.frame.d); }
+  hs.tableEl.innerHTML=Object.entries(s).map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join(''); }); }
+function updateAnchors(){ const f=signConfig.frame,l=signConfig.logo,t=signConfig.text;
+  HOTSPOTS[0].anchor.set(t.x, t.y+t.size*0.45, t.depth+0.05);
+  HOTSPOTS[1].anchor.set(l.x-(overlap/2)*l.scale, l.y+(overlap/2)*l.scale, 0.25);
+  HOTSPOTS[2].anchor.set(l.x+(overlap/2)*l.scale, l.y-(overlap/2)*l.scale, 0.25);
+  HOTSPOTS[3].anchor.set(f.w*0.3, f.h*0.28, -0.05);
+  divider.position.set((l.x+t.x)/2,0,0.02); divider.scale.y=f.h*0.6; }
+const tmpV = new THREE.Vector3();
+function updateHotspots(){ const W=innerWidth,H=innerHeight; HOTSPOTS.forEach(hs=>{ tmpV.copy(hs.anchor); signRoot.localToWorld(tmpV); tmpV.project(camera);
+  const behind=tmpV.z>1; hs.el.style.display=behind?'none':(mode==='play'&&pinsVisible?'block':'none');
+  if(!behind) hs.el.style.transform=`translate(${(tmpV.x*0.5+0.5)*W}px, ${(-tmpV.y*0.5+0.5)*H}px)`; }); }
+
+// ── Contrôles (curseur + clavier + unités) ──
+const $ = id => document.getElementById(id);
+const toDisp = m => signConfig.units==='m'?m:m*M_FT;
+const fromDisp = v => signConfig.units==='m'?v:v/M_FT;
+const lengthCtrls = [];
+const scaleSyncs = [];
+function addLengthCtrl(container, baseLabel, get, set, minM, maxM, onChange){
+  const row=document.createElement('div'); row.className='ctrl';
+  const lab=document.createElement('label'); const inputs=document.createElement('div'); inputs.className='inputs';
+  const rng=document.createElement('input'); rng.type='range'; const num=document.createElement('input'); num.type='number';
+  inputs.append(rng,num); row.append(lab,inputs); container.append(row);
+  const e={ baseLabel,lab,rng,num,get,set,minM,maxM };
+  const commit=mv=>{ mv=Math.min(maxM,Math.max(minM,mv)); set(mv); sync(e); onChange&&onChange(); };
+  rng.addEventListener('input',()=>commit(fromDisp(parseFloat(rng.value))));
+  num.addEventListener('input',()=>{ const m=fromDisp(parseFloat(num.value)); if(!isNaN(m))commit(m); });
+  lengthCtrls.push(e); sync(e); return e;
+}
+function sync(e){ const step=signConfig.units==='m'?0.05:0.1, suf=signConfig.units==='m'?'m':'pi';
+  e.lab.textContent=`${e.baseLabel} (${suf})`;
+  const lo=+toDisp(e.minM).toFixed(2),hi=+toDisp(e.maxM).toFixed(2),v=+toDisp(e.get()).toFixed(2);
+  e.rng.min=lo; e.rng.max=hi; e.rng.step=step; e.rng.value=v; e.num.min=lo; e.num.max=hi; e.num.step=step; e.num.value=v; }
+function addScaleCtrl(container,label,get,set,onChange){
+  const row=document.createElement('div'); row.className='ctrl'; row.innerHTML=`<label>${label}</label>`;
+  const inputs=document.createElement('div'); inputs.className='inputs';
+  const rng=document.createElement('input'); rng.type='range'; rng.min=0.1; rng.max=2.5; rng.step=0.01; rng.value=get();
+  const num=document.createElement('input'); num.type='number'; num.min=0.1; num.max=2.5; num.step=0.05; num.value=get();
+  inputs.append(rng,num); row.append(inputs); container.append(row);
+  const commit=v=>{ v=Math.min(2.5,Math.max(0.1,v)); set(v); rng.value=v; num.value=+v.toFixed(2); onChange&&onChange(); };
+  rng.addEventListener('input',()=>commit(parseFloat(rng.value)));
+  num.addEventListener('input',()=>{ const v=parseFloat(num.value); if(!isNaN(v))commit(v); });
+  scaleSyncs.push(()=>{ rng.value=get(); num.value=+(+get()).toFixed(2); });
+}
+addLengthCtrl($('g-frame'),'Largeur',()=>signConfig.frame.w,v=>signConfig.frame.w=v,0.5,25,buildFrame);
+addLengthCtrl($('g-frame'),'Hauteur',()=>signConfig.frame.h,v=>signConfig.frame.h=v,0.3,12,buildFrame);
+addLengthCtrl($('g-frame'),'Épaisseur',()=>signConfig.frame.d,v=>signConfig.frame.d=v,0.03,1,buildFrame);
+addLengthCtrl($('g-logo'),'Position X',()=>signConfig.logo.x,v=>signConfig.logo.x=v,-12,12,applyLogo);
+addLengthCtrl($('g-logo'),'Position Y',()=>signConfig.logo.y,v=>signConfig.logo.y=v,-6,6,applyLogo);
+addScaleCtrl($('g-logo'),'Échelle (taille)',()=>signConfig.logo.scale,v=>signConfig.logo.scale=v,applyLogo);
+addLengthCtrl($('g-text'),'Taille',()=>signConfig.text.size,v=>signConfig.text.size=v,0.1,4,buildLetters);
+addLengthCtrl($('g-text'),'Épaisseur',()=>signConfig.text.depth,v=>signConfig.text.depth=v,0.02,1,buildLetters);
+addLengthCtrl($('g-text'),'Position X',()=>signConfig.text.x,v=>signConfig.text.x=v,-12,12,buildLetters);
+addLengthCtrl($('g-text'),'Position Y',()=>signConfig.text.y,v=>signConfig.text.y=v,-6,6,buildLetters);
+addLengthCtrl($('g-sub'),'Taille',()=>signConfig.sub.size,v=>signConfig.sub.size=v,0.05,2,buildLetters);
+addLengthCtrl($('g-sub'),'Position X',()=>signConfig.sub.x,v=>signConfig.sub.x=v,-12,12,buildLetters);
+addLengthCtrl($('g-sub'),'Position Y',()=>signConfig.sub.y,v=>signConfig.sub.y=v,-6,6,buildLetters);
+
+// Logo image : contrôles + upload
+addLengthCtrl($('g-logoimg'),'Largeur',()=>signConfig.logoImg.scale,v=>signConfig.logoImg.scale=v,0.1,12,buildLogoImg);
+addLengthCtrl($('g-logoimg'),'Position X',()=>signConfig.logoImg.x,v=>signConfig.logoImg.x=v,-12,12,buildLogoImg);
+addLengthCtrl($('g-logoimg'),'Position Y',()=>signConfig.logoImg.y,v=>signConfig.logoImg.y=v,-6,6,buildLogoImg);
+$('logo-file').addEventListener('change',e=>{
+  const file=e.target.files[0]; if(!file)return;
+  const url=URL.createObjectURL(file);
+  new THREE.TextureLoader().load(url, tex=>{
+    tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8;
+    if(logoImgTex)logoImgTex.dispose(); logoImgTex=tex;
+    signConfig.logoImg.aspect=(tex.image.width/tex.image.height)||1;
+    if(!logoImgMat)logoImgMat=new THREE.MeshStandardMaterial({ transparent:true, alphaTest:0.05, roughness:0.6, metalness:0.0, side:THREE.DoubleSide });
+    logoImgMat.map=tex; logoImgMat.needsUpdate=true;
+    buildLogoImg(); $('logo-remove').style.display='block';
+  });
+});
+$('logo-remove').addEventListener('click',()=>{
+  if(logoImgHolder){ logoImgHolder.removeFromParent(); logoImgHolder.children[0].geometry.dispose(); logoImgHolder=null; }
+  if(logoImgTex){ logoImgTex.dispose(); logoImgTex=null; }
+  $('logo-file').value=''; $('logo-remove').style.display='none';
+});
+
+// Photo de façade : contrôles + upload
+addLengthCtrl($('g-facade'),'Largeur façade',()=>signConfig.facade.width,v=>signConfig.facade.width=v,1,50,buildFacade);
+addLengthCtrl($('g-facade'),'Position X',()=>signConfig.facade.x,v=>signConfig.facade.x=v,-25,25,buildFacade);
+addLengthCtrl($('g-facade'),'Position Y',()=>signConfig.facade.y,v=>signConfig.facade.y=v,-15,15,buildFacade);
+$('facade-file').addEventListener('change',e=>{
+  const file=e.target.files[0]; if(!file)return;
+  const url=URL.createObjectURL(file);
+  new THREE.TextureLoader().load(url, tex=>{
+    tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8;
+    if(facadeTex)facadeTex.dispose(); facadeTex=tex;
+    signConfig.facade.aspect=(tex.image.width/tex.image.height)||1.5;
+    facade.material.map=tex; facade.material.color.set(0xffffff); facade.material.needsUpdate=true;
+    buildFacade(); $('facade-remove').style.display='block';
+  });
+});
+$('facade-remove').addEventListener('click',()=>{
+  if(facadeTex){ facadeTex.dispose(); facadeTex=null; } facade.material.map=null; facade.material.needsUpdate=true;
+  buildFacade(); $('facade-file').value=''; $('facade-remove').style.display='none';
+});
+
+// Zone d'implantation
+addLengthCtrl($('g-zone'),'Largeur zone',()=>signConfig.zone.w,v=>signConfig.zone.w=v,0.3,40,buildZone);
+addLengthCtrl($('g-zone'),'Hauteur zone',()=>signConfig.zone.h,v=>signConfig.zone.h=v,0.3,20,buildZone);
+addLengthCtrl($('g-zone'),'Position X',()=>signConfig.zone.x,v=>signConfig.zone.x=v,-25,25,buildZone);
+addLengthCtrl($('g-zone'),'Position Y',()=>signConfig.zone.y,v=>signConfig.zone.y=v,-15,15,buildZone);
+$('zone-show').addEventListener('change',e=>{ signConfig.zone.show=e.target.checked; buildZone(); });
+$('zone-fit').addEventListener('click',fitToZone);
+
+// Placement global (poignée)
+addLengthCtrl($('g-global'),'Position X',()=>signConfig.global.x,v=>signConfig.global.x=v,-25,25,applyGlobal);
+addLengthCtrl($('g-global'),'Position Y',()=>signConfig.global.y,v=>signConfig.global.y=v,-15,15,applyGlobal);
+addScaleCtrl($('g-global'),'Échelle globale',()=>signConfig.global.scale,v=>signConfig.global.scale=v,applyGlobal);
+
+$('txt-content').addEventListener('input',e=>{ signConfig.text.content=e.target.value.toUpperCase(); buildLetters(); });
+$('txt-font').addEventListener('change',e=>{ signConfig.text.font=e.target.value; buildLetters(); rebuildAllExtras(); });
+$('sub-content').addEventListener('input',e=>{ signConfig.sub.content=e.target.value.toUpperCase(); buildLetters(); });
+
+$('col-letters').addEventListener('input',e=>{ M.letters.color.set(e.target.value); if(M.letters.emissiveIntensity>0)M.letters.emissive.copy(M.letters.color); });
+$('col-sub').addEventListener('input',e=>M.sub.color.set(e.target.value));
+$('col-orange').addEventListener('input',e=>M.orange.color.set(e.target.value));
+$('col-blue').addEventListener('input',e=>M.blue.color.set(e.target.value));
+$('col-panel').addEventListener('input',e=>M.panel.color.set(e.target.value));
+$('finish-letters').addEventListener('change',e=>{ currentFinish=e.target.value; if(signConfig.signType!=='pushthrough') setFinish(currentFinish); });
+// Disposition verticale empilée pour le modèle Drapeau (1 × 1,20 m)
+function applyDrapeauLayout(){
+  Object.assign(signConfig.frame, { w:1.0, h:1.2, d:0.05, shape:'rectangle' });
+  Object.assign(signConfig.logo,  { x:0, y:0.32, scale:0.20 });
+  Object.assign(signConfig.text,  { x:0, y:-0.05, size:0.26 });
+  Object.assign(signConfig.sub,   { x:0, y:-0.32, size:0.085 });
+  signConfig.zone.show=false; if($('zone-show')) $('zone-show').checked=false;
+  // Fixation au mur à 2,70 m (centre de l'enseigne)
+  signConfig.global.x=0; signConfig.global.y=DRAPEAU_MOUNT_Y; signConfig.global.scale=1; applyGlobal();
+  buildFrame(); applyLogo(); buildLetters(); buildZone(); lengthCtrls.forEach(sync); scaleSyncs.forEach(f=>f());
+  setDrapeauView();
+}
+$('sign-type').addEventListener('change',e=>{
+  signConfig.signType=e.target.value;
+  $('glow-row').style.display = e.target.value==='pushthrough'?'flex':'none';
+  if(e.target.value==='drapeau'){ applyDrapeauLayout(); }
+  else { signConfig.global.y=0; applyGlobal(); lengthCtrls.forEach(sync); scaleSyncs.forEach(f=>f()); camera.position.copy(CAM_START); controls.target.copy(TARGET_START); controls.update(); }
+  applyType();
+});
+$('glow-color').addEventListener('input',e=>{ signConfig.glow.color=e.target.value; if(signConfig.signType==='pushthrough') applyType(); });
+
+// ── Écran d'accueil (assistant) ──
+const TYPE_PRESETS = { channel:{type:'channel',finish:'brosse'}, pushthrough:{type:'pushthrough'}, neon:{type:'channel',finish:'neon'}, drapeau:{type:'drapeau',drapeau:true} };
+function chooseType(key){
+  const p=TYPE_PRESETS[key]; if(!p)return;
+  signConfig.signType=p.type; $('sign-type').value=p.type;
+  $('glow-row').style.display = p.type==='pushthrough'?'flex':'none';
+  if(p.finish){ currentFinish=p.finish; $('finish-letters').value=p.finish; }
+  if(p.drapeau) applyDrapeauLayout();
+  applyType();
+  $('start-step1').style.display='none'; $('start-step2').style.display='block';
+}
+document.querySelectorAll('.type-card[data-type]').forEach(c=>c.addEventListener('click',()=>chooseType(c.dataset.type)));
+$('start-back').addEventListener('click',()=>{ $('start-step2').style.display='none'; $('start-step1').style.display='block'; });
+$('opt-model').addEventListener('click',()=>{ $('start').style.display='none'; });
+$('opt-logo').addEventListener('click',()=>{ $('start').style.display='none'; $('panel').classList.add('open'); $('logo-file').click(); });
+$('restart').addEventListener('click',()=>{ $('start-step2').style.display='none'; $('start-step1').style.display='block'; $('start').style.display='flex'; });
+function setFinish(p){ const m=M.letters; m.emissive.setHex(0x000000); m.emissiveIntensity=0;
+  if(p==='brosse'){m.roughness=0.4;m.metalness=0.85;} if(p==='brillant'){m.roughness=0.08;m.metalness=0.9;}
+  if(p==='mat'){m.roughness=0.95;m.metalness=0.05;} if(p==='neon'){m.roughness=0.5;m.metalness=0.2;m.emissive.copy(m.color);m.emissiveIntensity=1.3;} }
+
+let currentFinish = 'brosse';
+
+// ── Type Drapeau : verso (logo des deux côtés) + bras de fixation ──
+function rebuildBack(){
+  while(backGroup.children.length){ backGroup.remove(backGroup.children[0]); } // pas de dispose : géométries partagées
+  if(signConfig.signType!=='drapeau') return;
+  const d=signConfig.frame.d;
+  [iconGroup, agsHolder, subHolder, logoImgHolder, ...Object.values(extraHolders)].forEach(src=>{
+    if(!src || !src.visible) return;
+    const c=src.clone(true);
+    c.position.set(src.position.x, src.position.y, -d);   // base à fleur de la face arrière (symétrique)
+    c.rotation.y=Math.PI;
+    backGroup.add(c);
+  });
+}
+function buildBracket(){
+  while(bracketGroup.children.length){ const o=bracketGroup.children[0]; bracketGroup.remove(o); if(o.geometry)o.geometry.dispose(); }
+  bracketGroup.visible = signConfig.signType==='drapeau';
+  if(signConfig.signType!=='drapeau') return;
+  const f=signConfig.frame, mat=new THREE.MeshStandardMaterial({ color:0x3a4150, roughness:0.4, metalness:0.85 });
+  const armLen=0.35, zc=-f.d/2; // au milieu de l'épaisseur → symétrique des deux côtés
+  // Bras horizontaux (haut + bas) DANS le plan de l'enseigne, du bord vers le mur (selon -X)
+  [ f.h*0.34, -f.h*0.34 ].forEach(yy=>{
+    const arm=new THREE.Mesh(new THREE.BoxGeometry(armLen, 0.05, 0.05), mat);
+    arm.position.set(-f.w/2 - armLen/2, yy, zc); arm.castShadow=true; bracketGroup.add(arm);
+  });
+  // Plaque murale verticale (parallèle au mur, à gauche)
+  const plate=new THREE.Mesh(new THREE.BoxGeometry(0.05, f.h*0.9, 0.12), mat);
+  plate.position.set(-f.w/2 - armLen, 0, zc); plate.castShadow=true; bracketGroup.add(plate);
+}
+
+// ── Type d'enseigne (Lettres-boîtier / Push Through / Drapeau) ──
+function applyType(){
+  if(signConfig.signType==='pushthrough'){
+    const g=new THREE.Color(signConfig.glow.color), I=signConfig.glow.intensity;
+    // Lettres + sous-texte = acrylique rétroéclairé (rayonnent)
+    [ [M.letters,1], [M.lettersSide,0.7], [M.sub,0.9], [M.subSide,0.6] ].forEach(([m,k])=>{
+      m.color.copy(g); m.emissive.copy(g); m.emissiveIntensity=I*k; m.roughness=0.5; m.metalness=0.0;
+    });
+    // Logo = acryliques colorés (glow en couleur de marque)
+    M.orange.emissive.set(0xf15a24); M.orange.emissiveIntensity=1.2; M.orange.roughness=0.5; M.orange.metalness=0.0;
+    M.blue.emissive.set(0x1c9ce2);  M.blue.emissiveIntensity=1.2;  M.blue.roughness=0.5;  M.blue.metalness=0.0;
+    // Face = panneau opaque sombre
+    M.panel.color.set(0x05070c); M.panel.roughness=0.55; M.panel.metalness=0.7;
+  } else {
+    // Lettres-boîtier (état normal)
+    M.lettersSide.color.set(0x2a3140); M.lettersSide.emissive.set(0x000000); M.lettersSide.emissiveIntensity=0; M.lettersSide.roughness=0.5; M.lettersSide.metalness=0.6;
+    M.sub.color.set(0xaab3c2); M.sub.emissive.set(0x000000); M.sub.emissiveIntensity=0; M.sub.roughness=0.45; M.sub.metalness=0.3;
+    M.subSide.color.set(0x2a3140); M.subSide.emissive.set(0x000000); M.subSide.emissiveIntensity=0;
+    M.orange.emissive.set(0x000000); M.orange.emissiveIntensity=0; M.orange.roughness=0.3; M.orange.metalness=0.6;
+    M.blue.emissive.set(0x000000);  M.blue.emissiveIntensity=0;  M.blue.roughness=0.3;  M.blue.metalness=0.6;
+    M.panel.color.set($('col-panel').value); M.panel.roughness=0.35; M.panel.metalness=0.85;
+    M.letters.color.set($('col-letters').value); setFinish(currentFinish);
+  }
+  rebuildBack(); buildBracket();
+  // Environnement : mur de fixation + sol pour le modèle Drapeau
+  const isDrapeau = signConfig.signType==='drapeau';
+  drapeauWall.visible = isDrapeau;
+  drapeauWall.position.set(-signConfig.frame.w/2 - 0.38, 3, 0);
+  wall.visible = !isDrapeau && !facadeTex;
+  floor.position.y = isDrapeau ? 0 : -signConfig.frame.h/2 - 0.25;
+}
+
+$('frame-shape').addEventListener('change',e=>{ signConfig.frame.shape=e.target.value; buildFrame(); });
+[['lay-panel','panel'],['lay-trim','trim'],['lay-logo','logo'],['lay-text','text'],['lay-sub','sub'],['lay-particles','particles']]
+  .forEach(([id,key])=>$(id).addEventListener('change',e=>{ layers[key]=e.target.checked; applyLayers(); }));
+
+function addExtraText(){
+  const id=++extraId;
+  const item={ id, content:'TEXTE', size:0.3, x:0, y:-0.5, depth:0.08,
+    _mat:new THREE.MeshStandardMaterial({ color:0xffffff, roughness:0.4, metalness:0.2 }) };
+  signConfig.extras.push(item); buildExtra(item);
+  const box=document.createElement('div'); box.style.cssText='margin-bottom:10px;padding:10px;border:1px solid var(--line);border-radius:8px';
+  const inp=document.createElement('input'); inp.type='text'; inp.value=item.content; inp.maxLength=24;
+  inp.addEventListener('input',()=>{ item.content=inp.value.toUpperCase(); buildExtra(item); });
+  box.append(inp);
+  const colRow=document.createElement('div'); colRow.className='row'; colRow.innerHTML='<span>Couleur</span>';
+  const col=document.createElement('input'); col.type='color'; col.value='#ffffff';
+  col.addEventListener('input',()=>item._mat.color.set(col.value)); colRow.append(col); box.append(colRow);
+  addLengthCtrl(box,'Taille',()=>item.size,v=>item.size=v,0.05,3,()=>buildExtra(item));
+  addLengthCtrl(box,'Position X',()=>item.x,v=>item.x=v,-12,12,()=>buildExtra(item));
+  addLengthCtrl(box,'Position Y',()=>item.y,v=>item.y=v,-6,6,()=>buildExtra(item));
+  const del=document.createElement('button'); del.textContent='Supprimer';
+  del.style.cssText='width:100%;margin-top:6px;background:#3a1a1a;color:#ff9b8a;border:1px solid var(--line);border-radius:6px;padding:6px;cursor:pointer';
+  del.addEventListener('click',()=>{ const i=signConfig.extras.findIndex(e=>e.id===id); if(i>=0)signConfig.extras.splice(i,1);
+    if(extraHolders[id]){ extraHolders[id].removeFromParent(); extraHolders[id].children[0].geometry.dispose(); delete extraHolders[id]; } box.remove(); });
+  box.append(del); $('g-extras').append(box);
+}
+$('add-text').addEventListener('click',addExtraText);
+
+function setUnits(u){ signConfig.units=u; lengthCtrls.forEach(sync); renderCards(); $('u-m').classList.toggle('active',u==='m'); $('u-ft').classList.toggle('active',u==='ft'); }
+$('u-m').addEventListener('click',()=>setUnits('m')); $('u-ft').addEventListener('click',()=>setUnits('ft'));
+$('panel-toggle').addEventListener('click',()=>$('panel').classList.toggle('open'));
+$('panel-close').addEventListener('click',()=>$('panel').classList.remove('open'));
+$('btn-rotate').addEventListener('click',()=>{ if(mode!=='play')return; controls.autoRotate=!controls.autoRotate; $('btn-rotate').classList.toggle('active',controls.autoRotate); });
+$('btn-reset').addEventListener('click',()=>{ if(signConfig.signType==='drapeau') setDrapeauView(); else { camera.position.copy(CAM_START); controls.target.copy(TARGET_START); controls.update(); } });
+let pinsVisible=true;
+$('btn-pins').addEventListener('click',()=>{ pinsVisible=!pinsVisible; $('btn-pins').textContent=pinsVisible?'◉ Masquer les points':'◯ Afficher les points'; $('btn-pins').classList.toggle('active',pinsVisible); });
+let pulse=true;
+$('chk-pulse').addEventListener('change',e=>pulse=e.target.checked);
+
+// ── Mode Édition / Aperçu + glisser-déposer ──
+let mode = 'play';
+function setMode(m){ mode=m;
+  controls.enabled = true;                      // pan + zoom restent dispo dans les deux modes
+  if(m==='edit'){
+    controls.mouseButtons.LEFT = null;          // clic gauche réservé au déplacement des éléments
+    controls.autoRotate=false; $('btn-rotate').classList.remove('active');
+    if(signConfig.signType==='drapeau') setDrapeauView();
+    else { camera.position.copy(CAM_START); controls.target.copy(TARGET_START); controls.update(); }
+  } else {
+    controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;  // clic gauche = orbite
+    clearHover();
+  }
+  renderer.domElement.style.cursor = m==='edit'?'move':'grab';
+  $('mode-play').classList.toggle('active',m==='play'); $('mode-edit').classList.toggle('active',m==='edit');
+  $('edit-hint').style.display = m==='edit'?'block':'none';
+}
+$('mode-play').addEventListener('click',()=>setMode('play'));
+$('mode-edit').addEventListener('click',()=>setMode('edit'));
+
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const dragPlane = new THREE.Plane(new THREE.Vector3(0,0,1), 0);
+const hitPt = new THREE.Vector3(), dragOffset = new THREE.Vector3(), wpTmp = new THREE.Vector3();
+let dragging = null, hovered = null;
+const HL_COLOR = new THREE.Color(0x35a7ff);
+function setHighlight(holder, on){
+  if(!holder) return;
+  if(holder.userData.highlightMats) holder.userData.highlightMats.forEach(m=>{
+    if(on){ if(m._he===undefined){ m._he=m.emissive.getHex(); m._hi=m.emissiveIntensity; } m.emissive.copy(HL_COLOR); m.emissiveIntensity=0.75; }
+    else if(m._he!==undefined){ m.emissive.setHex(m._he); m.emissiveIntensity=m._hi; m._he=undefined; }
+  });
+  // léger agrandissement au survol — repère visible sur n'importe quelle couleur
+  if(on){ if(holder.userData._bs===undefined) holder.userData._bs = holder.scale.x; holder.scale.setScalar(holder.userData._bs*1.08); }
+  else if(holder.userData._bs!==undefined){ holder.scale.setScalar(holder.userData._bs); holder.userData._bs=undefined; }
+}
+function clearHover(){ if(hovered){ setHighlight(hovered,false); hovered=null; } }
+function setNDC(e){ ndc.x=(e.clientX/innerWidth)*2-1; ndc.y=-(e.clientY/innerHeight)*2+1; }
+function dragTargets(){ const a=[iconGroup]; if(agsHolder)a.push(agsHolder); if(subHolder)a.push(subHolder); if(logoImgHolder)a.push(logoImgHolder); Object.values(extraHolders).forEach(h=>a.push(h)); return a; }
+function pickHolder(e){ setNDC(e); raycaster.setFromCamera(ndc,camera); const hits=raycaster.intersectObjects(dragTargets(),true);
+  if(!hits.length)return null; let o=hits[0].object; while(o&&!o.userData.onMove)o=o.parent; return o; }
+renderer.domElement.addEventListener('pointerdown',e=>{
+  if(mode!=='edit' || e.button!==0)return;        // seul le clic GAUCHE déplace un élément
+  setNDC(e); raycaster.setFromCamera(ndc,camera);
+  const hits=raycaster.intersectObjects(dragTargets(),true);
+  if(!hits.length)return;
+  let o=hits[0].object; while(o&&!o.userData.onMove)o=o.parent; if(!o)return;
+  dragging=o; o.getWorldPosition(wpTmp); dragPlane.set(new THREE.Vector3(0,0,1), -wpTmp.z);
+  if(raycaster.ray.intersectPlane(dragPlane,hitPt)){ signRoot.worldToLocal(hitPt); dragOffset.copy(o.position).sub(hitPt); }
+});
+renderer.domElement.addEventListener('pointermove',e=>{
+  if(dragging){ setNDC(e); raycaster.setFromCamera(ndc,camera);
+    if(raycaster.ray.intersectPlane(dragPlane,hitPt)){ signRoot.worldToLocal(hitPt); dragging.userData.onMove(hitPt.x+dragOffset.x, hitPt.y+dragOffset.y); }
+    return; }
+  if(mode!=='edit'){ clearHover(); return; }
+  const holder = pickHolder(e);
+  if(holder!==hovered){ setHighlight(hovered,false); setHighlight(holder,true); hovered=holder; }
+  renderer.domElement.style.cursor = holder ? 'grab' : 'move';
+});
+addEventListener('pointerup',()=>{ if(dragging && signConfig.signType==='drapeau') rebuildBack(); dragging=null; });
+
+// ── Particules ──
+const pCount=140, pGeo=new THREE.BufferGeometry();
+const pPos=new Float32Array(pCount*3), pCol=new Float32Array(pCount*3);
+const cB=new THREE.Color(0x1c9ce2), cO=new THREE.Color(0xf15a24);
+for(let i=0;i<pCount;i++){ pPos[i*3]=(Math.random()-0.5)*16; pPos[i*3+1]=(Math.random()-0.5)*9; pPos[i*3+2]=(Math.random()-0.5)*8;
+  const c=Math.random()>0.5?cB:cO; pCol[i*3]=c.r; pCol[i*3+1]=c.g; pCol[i*3+2]=c.b; }
+pGeo.setAttribute('position',new THREE.BufferAttribute(pPos,3)); pGeo.setAttribute('color',new THREE.BufferAttribute(pCol,3));
+const particles=new THREE.Points(pGeo,new THREE.PointsMaterial({ size:0.02, vertexColors:true, transparent:true, opacity:0.5 })); scene.add(particles);
+
+// ── Init ──
+buildFrame(); applyLogo(); applyLayers(); applyGlobal(); buildZone(); applyType(); renderCards();
+Promise.all(Object.entries(FONT_SRC).map(([k,url])=>new FontLoader().loadAsync(url).then(f=>FONTS[k]=f).catch(()=>console.warn('Police manquante',k))))
+  .then(()=>{ buildLetters(); rebuildAllExtras(); });
+
+addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+let t=0;
+function animate(){ requestAnimationFrame(animate); t+=0.01;
+  if(pulse){ blueLight.intensity=1.6+Math.sin(t*1.5)*0.8; orangeLight.intensity=1.6+Math.sin(t*1.5+Math.PI)*0.8; }
+  const arr=particles.geometry.attributes.position.array;
+  for(let i=0;i<pCount;i++){ arr[i*3+1]+=0.002; if(arr[i*3+1]>4.5)arr[i*3+1]=-4.5; }
+  particles.geometry.attributes.position.needsUpdate=true;
+  controls.update(); renderer.render(scene,camera); updateHotspots();
+}
+animate();
+  </script>
+</body>
+</html>

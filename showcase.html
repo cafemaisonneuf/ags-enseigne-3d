@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Types d'enseignes en 3D — AGS Enseignes</title>
+  <style>
+    :root { --navy:#0e1626; --navy2:#0b1220; --orange:#f15a24; --blue:#1c9ce2; --txt:#e8edf4; --muted:#9aa6b8; --line:rgba(255,255,255,0.12); }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    html, body { width:100%; height:100%; }
+    body { font-family:system-ui,"Segoe UI",sans-serif; color:var(--txt);
+      background:radial-gradient(circle at 50% 22%, #18283f, #0a0f1a 75%); overflow:hidden; }
+    #app { position:fixed; inset:0; display:flex; flex-direction:column; }
+    #tabs { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; padding:16px 14px 6px; }
+    #tabs button { background:rgba(255,255,255,.05); color:var(--txt); border:1px solid var(--line);
+      border-radius:999px; padding:9px 16px; cursor:pointer; font-size:14px; transition:.15s; }
+    #tabs button:hover { border-color:var(--orange); }
+    #tabs button.active { background:var(--orange); color:#fff; border-color:var(--orange); }
+    #stage { flex:1; position:relative; min-height:0; }
+    #stage canvas { display:block; }
+    #hint { position:absolute; bottom:8px; left:50%; transform:translateX(-50%); font-size:11px; color:var(--muted); pointer-events:none; }
+    #info { padding:14px 20px 20px; text-align:center; max-width:680px; margin:0 auto; }
+    #info h2 { font-size:18px; margin-bottom:6px; }
+    #info h2 b { color:var(--orange); }
+    #info p { font-size:13.5px; color:var(--muted); line-height:1.55; }
+    #loader { position:absolute; inset:0; display:grid; place-items:center; font-size:13px; color:var(--muted); }
+  </style>
+  <script type="importmap">
+  { "imports": { "three":"https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/" } }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <div id="tabs"></div>
+    <div id="stage"><div id="loader">Chargement de la 3D…</div></div>
+    <div id="info"><h2></h2><p></p></div>
+  </div>
+
+  <script type="module">
+import * as THREE from 'three';
+import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const C = { orange:0xF1531E, blue:0x1F9DE0, white:0xffffff, dark:0x2a3140, panel:0x0b1220, sub:0xaab3c2 };
+
+const TYPES = {
+  channel:      { name:'Lettrage channel', desc:"Chaque lettre est un mini-caisson individuel : face acrylique rétroéclairée par LED, flancs en aluminium peint noir. Rendu premium, signature lumineuse très forte de jour comme de nuit." },
+  channel_rail: { name:'Channel sans panneau', desc:"Lettres-boîtier fixées sur des barres de montage horizontales, sans panneau de fond. Les lettres « flottent » sur la façade pour un rendu aérien et contemporain." },
+  pushthrough:{ name:'Push Through', desc:"Blocs d'acrylique « poussés à travers » une face métallique opaque : les lettres dépassent légèrement et rayonnent grâce au rétroéclairage LED. Rendu haut de gamme et très net." },
+  caisson:    { name:'Caisson lumineux', desc:"Boîtier profond à face translucide entièrement rétroéclairée : toute la face s'illumine. Le graphisme (logo, texte) est imprimé ou appliqué dessus. Très visible de jour comme de nuit." },
+  drapeau:    { name:'Enseigne drapeau', desc:"Posée en saillie, perpendiculaire à la façade, visible des deux côtés du trottoir. Format double face identique, montée sur bras parallèle à l'enseigne." },
+  pylone:       { name:'Pylône', desc:"Structure sur deux poteaux métalliques avec caisson lumineux en hauteur. Visible depuis la route, idéal pour les entrées de stationnement et les artères commerciales à forte circulation." },
+  pylone_multi: { name:'Pylône multi-locataire', desc:"Pylône à plusieurs emplacements empilés : idéal pour les centres commerciaux, parcs industriels ou regroupements de commerces. Chaque face est indépendante et interchangeable." },
+  stele:        { name:'Stèle / Totem', desc:"Monolithe architectural posé au sol, sans poteau. Corps blanc avec bloc accent coloré en saillie. Élégant et moderne, idéal pour les entrées d'entreprise, parcs industriels et institutions." },
+};
+
+// ── Scène ──
+const stage = document.getElementById('stage');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+camera.position.set(2.1, 0.35, 4.9);
+const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.toneMapping = THREE.LinearToneMapping; renderer.toneMappingExposure = 1.0;
+stage.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.06;
+controls.minDistance = 3; controls.maxDistance = 11; controls.enablePan = false;
+controls.autoRotate = false;
+controls.target.set(0, 0, 0);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+const key = new THREE.DirectionalLight(0xffffff, 2.0); key.position.set(3, 5, 4); scene.add(key);
+const fill = new THREE.DirectionalLight(0x9ad0f0, 0.7); fill.position.set(-4, 1, 3); scene.add(fill);
+const rim = new THREE.DirectionalLight(0xf15a24, 0.6); rim.position.set(-2, 2, -4); scene.add(rim);
+
+// ── Helpers ──
+const sqSize = 2.2, sqDepth = 0.55, overlap = 0.55;
+function squareFrame(material, sideMat){
+  const g = new THREE.Group(), t = sqSize*0.10;
+  [{w:sqSize,h:t,x:0,y:(sqSize-t)/2},{w:sqSize,h:t,x:0,y:-(sqSize-t)/2},
+   {w:t,h:sqSize-t*2,x:-(sqSize-t)/2,y:0},{w:t,h:sqSize-t*2,x:(sqSize-t)/2,y:0}]
+   .forEach(s=>{ const mats=sideMat?[sideMat,sideMat,sideMat,sideMat,material,sideMat]:material; const m=new THREE.Mesh(new THREE.BoxGeometry(s.w,s.h,sqDepth),mats); m.position.set(s.x,s.y,sqDepth/2); g.add(m); });
+  return g;
+}
+function logoGroup(orangeMat, blueMat, sideMat){
+  const g = new THREE.Group();
+  const o = squareFrame(orangeMat, sideMat); o.position.set(-overlap/2, overlap/2, 0); g.add(o);
+  const b = squareFrame(blueMat, sideMat);  b.position.set(overlap/2, -overlap/2, 0.1); g.add(b);
+  return g;
+}
+function textHolder(str, font, size, depth, mats, x, y){
+  const geo = new TextGeometry(str, { font, size, height:depth, depth, curveSegments:10,
+    bevelEnabled:true, bevelThickness:depth*0.1, bevelSize:depth*0.08, bevelSegments:3 });
+  geo.computeBoundingBox(); const bb = geo.boundingBox;
+  const mesh = new THREE.Mesh(geo, mats);
+  mesh.position.set(-(bb.max.x+bb.min.x)/2, -(bb.max.y+bb.min.y)/2, 0);
+  const h = new THREE.Group(); h.add(mesh); h.position.set(x, y, 0.001); return h;
+}
+
+const FONTS = {};
+let current = null;
+let currentType = 'channel';
+const ROT_AMP = { channel:0.45, channel_rail:0.45, pushthrough:0.45, caisson:0.45, drapeau:1.45, pylone:1.15, pylone_multi:1.05, stele:1.25 };
+
+function materialsFor(type){
+  const m = {
+    letters: new THREE.MeshStandardMaterial({ color:C.white, roughness:0.4, metalness:0.2 }),
+    lettersSide: new THREE.MeshStandardMaterial({ color:C.white, roughness:0.35, metalness:0.25 }),
+    sub: new THREE.MeshStandardMaterial({ color:C.sub, roughness:0.45, metalness:0.3 }),
+    subSide: new THREE.MeshStandardMaterial({ color:C.white, roughness:0.35, metalness:0.25 }),
+    orange: new THREE.MeshStandardMaterial({ color:C.orange, roughness:0.3, metalness:0.6 }),
+    blue: new THREE.MeshStandardMaterial({ color:C.blue, roughness:0.3, metalness:0.6 }),
+    panel: new THREE.MeshStandardMaterial({ color:C.panel, roughness:0.4, metalness:0.8 }),
+    squareSide: null,
+  };
+  if (type==='channel' || type==='channel_rail'){
+    // Face avant : acrylique rétroéclairée (emissive)
+    m.letters.emissive.set(C.white); m.letters.emissiveIntensity=1.3; m.letters.metalness=0; m.letters.roughness=0.5;
+    m.sub.emissive.set(0xaab3c2); m.sub.emissiveIntensity=1.0; m.sub.metalness=0; m.sub.roughness=0.5;
+    // Flancs / returns : aluminium peint noir (caractéristique du channel)
+    const darkReturn = { color:0x12151a, roughness:0.22, metalness:0.92 };
+    m.lettersSide.color.set(darkReturn.color); m.lettersSide.roughness=darkReturn.roughness; m.lettersSide.metalness=darkReturn.metalness;
+    m.subSide.color.set(darkReturn.color); m.subSide.roughness=darkReturn.roughness; m.subSide.metalness=darkReturn.metalness;
+    // Carrés logo : face colorée émissive + flancs noirs
+    m.orange.emissive.set(C.orange); m.orange.emissiveIntensity=0.85; m.orange.metalness=0.1; m.orange.roughness=0.4;
+    m.blue.emissive.set(C.blue);     m.blue.emissiveIntensity=0.85;   m.blue.metalness=0.1;   m.blue.roughness=0.4;
+    m.squareSide = new THREE.MeshStandardMaterial({ color:darkReturn.color, roughness:darkReturn.roughness, metalness:darkReturn.metalness });
+    m.panel.color.set(0x1c2232); m.panel.roughness=0.35; m.panel.metalness=0.70;
+  }
+  if (type==='pushthrough' || type==='drapeau'){
+    [m.letters,m.lettersSide,m.sub,m.subSide].forEach(x=>{ x.color.set(C.white); x.emissive.set(C.white); x.emissiveIntensity=1.4; x.metalness=0; x.roughness=0.5; });
+    m.orange.color.set(C.orange); m.orange.emissive.set(C.orange); m.orange.emissiveIntensity=0.85; m.orange.metalness=0.25; m.orange.roughness=0.35;
+    m.blue.color.set(C.blue);   m.blue.emissive.set(C.blue);   m.blue.emissiveIntensity=0.85; m.blue.metalness=0.25; m.blue.roughness=0.35;
+    m.panel.color.set(0x17191d); m.panel.roughness=0.42; m.panel.metalness=0.5;  // face noir satiné opaque
+  }
+  if (type==='caisson'){
+    // Corps du boîtier : aluminium brossé (côtés + dos)
+    m.panel.color.set(0x8e97a8); m.panel.emissive.set(0x000000); m.panel.emissiveIntensity=0; m.panel.roughness=0.18; m.panel.metalness=0.92;
+    // Graphisme imprimé à plat sur la face (non lumineux)
+    [m.letters,m.lettersSide,m.sub,m.subSide].forEach(x=>{ x.color.set(0x16203a); x.emissive.set(0x000000); x.emissiveIntensity=0; x.metalness=0; x.roughness=0.6; });
+    m.orange.color.set(C.orange); m.orange.emissive.set(0x000000); m.orange.metalness=0.5; m.orange.roughness=0.3;
+    m.blue.color.set(C.blue);   m.blue.emissive.set(0x000000); m.blue.metalness=0.5; m.blue.roughness=0.3;
+  }
+  return m;
+}
+
+function buildPylone(g){
+  const darkMetal = new THREE.MeshStandardMaterial({ color:0x18191e, roughness:0.35, metalness:0.90 });
+  const trimMat   = new THREE.MeshStandardMaterial({ color:0xa0a8b0, roughness:0.18, metalness:0.95 });
+  const bodyMat   = new THREE.MeshStandardMaterial({ color:0x8e97a8, roughness:0.18, metalness:0.92 });
+  const faceMat   = new THREE.MeshStandardMaterial({ color:0xeef3ff, emissive:0xdce8ff, emissiveIntensity:1.4, roughness:0.85, metalness:0 });
+
+  // Triangle équilatéral côté=cabW : inradius=triR, circumradius=2*triR
+  const postH=3.8, postR=0.10;
+  const cabW=0.85, cabH=1.10, cabD=0.09;
+  const triR    = cabW / (2*Math.tan(Math.PI/3));  // ≈ 0.245
+  const circumR = triR * 2;                         // ≈ 0.491
+  const cabY    = postH/2 - cabH/2 - 0.06;
+
+  // Poteau rond unique
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(postR, postR, postH, 16), darkMetal);
+  g.add(post);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.38), darkMetal);
+  base.position.set(0, -postH/2-0.06, 0); g.add(base);
+
+  // Arêtes verticales aux 3 coins (angles 60°, 180°, 300°)
+  for(let i=0; i<3; i++){
+    const a = Math.PI/3 + i*(2*Math.PI/3);
+    const edge = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, cabH+0.02, 8), trimMat);
+    edge.position.set(Math.sin(a)*circumR, cabY, Math.cos(a)*circumR);
+    g.add(edge);
+  }
+
+  // Chapeaux triangulaires haut et bas
+  [cabY+cabH/2+0.03, cabY-cabH/2-0.03].forEach(ty=>{
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(circumR+0.04, circumR+0.04, 0.05, 3), trimMat);
+    cap.rotation.y = Math.PI/3;
+    cap.position.set(0, ty, 0); g.add(cap);
+  });
+
+  // Éclairage interne
+  const ptl = new THREE.PointLight(0xdce8ff, 5.5, 5);
+  ptl.position.set(0, cabY, 0); g.add(ptl);
+
+  const Mc = materialsFor('caisson');
+  const cd = 0.003;
+
+  // 3 faces identiques à 120° — layout portrait
+  // QC logo scale=0.20 → emprise ±0.275 : haut cabY+0.495 < cabY+0.55 ✓, bas cabY−0.055
+  // AGS  haut cabY−0.11 → gap 0.055 ✓  |  ENSEIGNES bas cabY−0.407 > cabY−0.55 ✓
+  for(let i=0; i<3; i++){
+    const fg = new THREE.Group();
+    fg.rotation.y = i*(2*Math.PI/3);
+
+    const fb = new THREE.Mesh(new THREE.BoxGeometry(cabW, cabH, cabD), bodyMat);
+    fb.position.set(0, cabY, triR); fg.add(fb);
+
+    const fp = new THREE.Mesh(new THREE.PlaneGeometry(cabW-0.04, cabH-0.04), faceMat);
+    fp.position.set(0, cabY, triR+cabD/2+0.001); fg.add(fp);
+
+    const fz = triR+cabD/2+0.004;
+    const ls = 0.20;
+    const logo = logoGroup(Mc.orange, Mc.blue);
+    logo.scale.set(ls, ls, 0.004);
+    logo.position.set(0, cabY+0.22, fz); fg.add(logo);
+
+    const tAGS = textHolder('AGS', FONTS.bold, 0.18, cd, [Mc.letters,Mc.lettersSide], 0, cabY-0.20);
+    tAGS.position.z = fz; fg.add(tAGS);
+
+    const tENS = textHolder('ENSEIGNES', FONTS.reg, 0.054, cd, [Mc.sub,Mc.subSide], 0, cabY-0.38);
+    tENS.position.z = fz; fg.add(tENS);
+
+    g.add(fg);
+  }
+}
+
+function buildPyloneMulti(g){
+  const darkMetal = new THREE.MeshStandardMaterial({ color:0x18191e, roughness:0.35, metalness:0.90 });
+  const trimMat   = new THREE.MeshStandardMaterial({ color:0xa0a8b0, roughness:0.18, metalness:0.95 });
+  const bodyMat   = new THREE.MeshStandardMaterial({ color:0x8e97a8, roughness:0.18, metalness:0.92 });
+  const faceMat   = new THREE.MeshStandardMaterial({ color:0xeef3ff, emissive:0xdce8ff, emissiveIntensity:1.4, roughness:0.85, metalness:0 });
+  const emptyMat  = new THREE.MeshStandardMaterial({ color:0xf4f6ff, emissive:0xeef0ff, emissiveIntensity:1.1, roughness:0.85, metalness:0 });
+
+  const postH=6.2, postW=0.15, gap=0.92;
+  const cabW=2.0, cabH=0.72, cabD=0.20, panelGap=0.055;
+  const topY = postH/2 - 0.14 - cabH/2;
+
+  [-gap, gap].forEach(x=>{
+    const post = new THREE.Mesh(new THREE.BoxGeometry(postW, postH, postW), darkMetal);
+    post.position.set(x, 0, 0); g.add(post);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.10, 0.34), darkMetal);
+    base.position.set(x, -postH/2-0.05, 0); g.add(base);
+  });
+
+  const Mc = materialsFor('caisson');
+  const cd = 0.003;
+
+  for(let i=0; i<4; i++){
+    const cy = topY - i*(cabH + panelGap);
+    const isAGS = i===0;
+
+    // Corps aluminium brossé
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(cabW, cabH, cabD), bodyMat);
+    cab.position.set(0, cy, 0); g.add(cab);
+
+    // Trim haut + bas
+    [cy+cabH/2+0.026, cy-cabH/2-0.026].forEach(ty=>{
+      const t = new THREE.Mesh(new THREE.BoxGeometry(cabW+0.09, 0.042, cabD+0.09), trimMat);
+      t.position.set(0, ty, 0); g.add(t);
+    });
+
+    // Éclairage interne centré (hors du groupe → pas dupliqué au clone)
+    const ptl = new THREE.PointLight(0xdce8ff, isAGS ? 3.5 : 2.2, 4);
+    ptl.position.set(0, cy, 0); g.add(ptl);
+
+    // Groupe face avant (face plane + contenu)
+    // Clone rotation.y=π donnera la face arrière sans BackSide cassé
+    const panelFront = new THREE.Group();
+
+    const facePlane = new THREE.Mesh(new THREE.PlaneGeometry(cabW-0.04, cabH-0.04), isAGS ? faceMat : emptyMat);
+    facePlane.position.set(0, cy, cabD/2+0.002); panelFront.add(facePlane);
+
+    if(isAGS){
+      // QC logo : scale=0.225 → hauteur=2.75×0.225=0.619 < cabH=0.72 → marges ±0.050 ✓
+      // bord gauche : −0.54−0.309=−0.849 > −cabW/2(−1.0) → marge 0.151 ✓
+      // bord droit  : −0.54+0.309=−0.231 → zone texte libre ✓
+      const ls = 0.225;
+      const logo = logoGroup(Mc.orange, Mc.blue);
+      logo.scale.set(ls, ls, 0.004);
+      logo.position.set(-0.54, cy, cabD/2+0.005); panelFront.add(logo);
+
+      // AGS haut cabY+0.168 < cabY+0.36 ✓ | bord gauche −0.067 > logo droit −0.231 ✓
+      const tAGS = textHolder('AGS', FONTS.bold, 0.235, cd, [Mc.letters,Mc.lettersSide], 0.18, cy+0.05);
+      tAGS.position.z = cabD/2+0.005; panelFront.add(tAGS);
+
+      // ENSEIGNES bas cabY−0.208 > cabY−0.36 ✓
+      const tENS = textHolder('ENSEIGNES', FONTS.reg, 0.065, cd, [Mc.sub,Mc.subSide], 0.18, cy-0.175);
+      tENS.position.z = cabD/2+0.005; panelFront.add(tENS);
+    }
+
+    g.add(panelFront);
+
+    // Face arrière : clone miroir propre (pas de BackSide — la face plane tourne avec le groupe)
+    const panelBack = panelFront.clone(true);
+    panelBack.rotation.y = Math.PI;
+    g.add(panelBack);
+  }
+}
+
+function buildStele(g){
+  const bodyW=1.5, bodyH=3.8, bodyD=0.32;
+  const bodyMat   = new THREE.MeshStandardMaterial({ color:0xf0f3f8, roughness:0.80, metalness:0.0 });
+  const baseMat   = new THREE.MeshStandardMaterial({ color:0x18191e, roughness:0.40, metalness:0.88 });
+  const accentMat = new THREE.MeshStandardMaterial({ color:0x1F9DE0, roughness:0.30, metalness:0.05 });
+  const jMat      = new THREE.MeshStandardMaterial({ color:0xa0a8b0, roughness:0.20, metalness:0.95 });
+
+  // Corps principal blanc
+  const body = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, bodyD), bodyMat);
+  g.add(body);
+
+  // Socle unique — large et épais, débord de 0.30 sur chaque côté
+  const baseH = 0.30;
+  const base = new THREE.Mesh(new THREE.BoxGeometry(bodyW+0.60, baseH, bodyD+0.60), baseMat);
+  base.position.set(0, -bodyH/2 - baseH/2, 0); g.add(base);
+
+  // QC — bloc accent : accH réduit à 1.20 pour que son sommet (y=−0.70) reste
+  // sous le bas du texte ENSEIGNES (y≈−0.56), évitant tout masquage.
+  const accW=0.48, accH=1.20, accD=bodyD+0.14;
+  const accX = bodyW/2 - 0.07;           // 0.68 — légèrement enchâssé dans le corps
+  const accY = -bodyH/2 + accH/2;        // −1.30
+  const accTop = -bodyH/2 + accH;        // −0.70 — plafond du bloc accent
+  const acc = new THREE.Mesh(new THREE.BoxGeometry(accW, accH, accD), accentMat);
+  acc.position.set(accX, accY, 0); g.add(acc);
+
+  // Trim de jonction gauche du bloc accent (positionné au bord gauche exact)
+  const jLeft = accX - accW/2;           // 0.68 − 0.24 = 0.44
+  const jTrim = new THREE.Mesh(new THREE.BoxGeometry(0.022, accH, accD+0.02), jMat);
+  jTrim.position.set(jLeft - 0.011, accY, 0); g.add(jTrim);
+  // Chapeau du bloc accent
+  const jCap = new THREE.Mesh(new THREE.BoxGeometry(accW+0.04, 0.028, accD+0.04), jMat);
+  jCap.position.set(accX, accTop+0.014, 0); g.add(jCap);
+
+  // Matériaux texte sombre sur fond blanc
+  const letterMat = new THREE.MeshStandardMaterial({ color:0x0d1420, roughness:0.65, metalness:0.0 });
+  const subMat    = new THREE.MeshStandardMaterial({ color:0x3a4558, roughness:0.65, metalness:0.0 });
+
+  // ── Contenu face (logo + sep + textes) dans un groupe pour pouvoir cloner au dos
+  const faceContent = new THREE.Group();
+
+  const Mc = {
+    orange: new THREE.MeshStandardMaterial({ color:0xF1531E, roughness:0.35, metalness:0.1 }),
+    blue:   new THREE.MeshStandardMaterial({ color:0x1F9DE0, roughness:0.35, metalness:0.1 }),
+  };
+  const ls = 0.40;
+  const logo = logoGroup(Mc.orange, Mc.blue);
+  logo.scale.set(ls, ls, ls*0.08);
+  logo.position.set(0, 0.85, bodyD/2+0.005);
+  faceContent.add(logo);
+
+
+  const cd = 0.014;
+  const tAGS = textHolder('AGS', FONTS.bold, 0.40, cd, [letterMat, letterMat], -0.05, -0.15);
+  tAGS.position.z = bodyD/2+0.005; faceContent.add(tAGS);
+
+  const tENS = textHolder('ENSEIGNES', FONTS.reg, 0.11, cd, [subMat, subMat], -0.05, -0.50);
+  tENS.position.z = bodyD/2+0.005; faceContent.add(tENS);
+
+  g.add(faceContent);
+
+  // ── Face arrière : clone miroir (rotation.y=π → local+z sort en monde−z)
+  const backContent = faceContent.clone(true);
+  backContent.rotation.y = Math.PI;
+  g.add(backContent);
+}
+
+function buildSign(type){
+  const M = materialsFor(type);
+  const g = new THREE.Group();
+  const drapeau = type==='drapeau';
+
+  if (type==='pylone'){
+    buildPylone(g);
+  } else if (type==='pylone_multi'){
+    buildPyloneMulti(g);
+  } else if (type==='stele'){
+    buildStele(g);
+  } else if (type==='channel_rail'){
+    const cd = 0.12;
+    const darkMat = new THREE.MeshStandardMaterial({ color:0x4a5568, roughness:0.45, metalness:0.55 });
+
+    // ── Équerres de fixation : deux petits L-brackets aux extrémités gauche et droite
+    // Ils fixent les lettres channel via deux bras courts haut/bas (ry_top=haut AGS, ry_bot=bas AGS)
+    const ry_top = 0.28, ry_bot = -0.12;
+    const midY = (ry_top + ry_bot) / 2;          // = 0.08 (centre AGS)
+    const connH = ry_top - ry_bot + 0.05;         // hauteur du montant vertical = 0.45
+
+    [-1, 1].forEach(side => {
+      const bx = side * 2.10;
+
+      // Bras horizontaux courts (haut et bas) — courent de la lettre jusqu'au mur
+      [ry_top, ry_bot].forEach(ry => {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.22), darkMat);
+        arm.position.set(bx, ry, -0.11); g.add(arm);
+      });
+
+      // Montant vertical reliant les deux bras (côté mur)
+      const conn = new THREE.Mesh(new THREE.BoxGeometry(0.07, connH, 0.07), darkMat);
+      conn.position.set(bx, midY, -0.235); g.add(conn);
+
+      // Platine murale (vissée au mur)
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.12, connH + 0.08, 0.025), darkMat);
+      plate.position.set(bx, midY, -0.272); g.add(plate);
+    });
+
+    // ── Lettres channel (logo + AGS) — fixées via les bras
+    const content = new THREE.Group();
+    const logo = logoGroup(M.orange, M.blue, M.squareSide);
+    { const s = 0.42; logo.scale.set(s, s, s); } logo.position.set(-1.35, 0, 0.001);
+    content.add(logo);
+    content.add(textHolder('AGS', FONTS.bold, 0.55, cd, [M.letters, M.lettersSide], 0.45, 0.08));
+    g.add(content);
+
+    // ── Petit caisson push-through séparé pour "ENSEIGNES" (en dessous)
+    const caisW = 1.90, caisH = 0.26, caisD = 0.09;
+    const caisX = 0.45, caisY = -0.62;
+    // Corps du caisson (fond sombre)
+    const caisBkg = new THREE.MeshStandardMaterial({ color:0x111418, roughness:0.45, metalness:0.65 });
+    const caisBox = new THREE.Mesh(new THREE.BoxGeometry(caisW, caisH, caisD), caisBkg);
+    caisBox.position.set(caisX, caisY, -caisD / 2); g.add(caisBox);
+    // Texte ENSEIGNES push-through (blanc émissif)
+    const ptFace = new THREE.MeshStandardMaterial({ color:C.white, emissive:C.white, emissiveIntensity:1.5, roughness:0.5, metalness:0 });
+    const ptSide = new THREE.MeshStandardMaterial({ color:C.white, emissive:C.white, emissiveIntensity:1.2, roughness:0.5, metalness:0 });
+    const tENS = textHolder('ENSEIGNES', FONTS.reg, 0.12, 0.022, [ptFace, ptSide], caisX, caisY);
+    tENS.position.z = 0.003; g.add(tENS);
+    // Éclairage interne du caisson
+    const ptl = new THREE.PointLight(0xdce8ff, 2.5, 3);
+    ptl.position.set(caisX, caisY, -caisD * 0.4); g.add(ptl);
+    // Trim chromé fin autour du caisson
+    const chromeMat = new THREE.MeshStandardMaterial({ color:0xb0bac8, roughness:0.12, metalness:0.96 });
+    const tw = 0.028;
+    [-1,1].forEach(s=>{
+      const th = new THREE.Mesh(new THREE.BoxGeometry(caisW + tw*2, tw, caisD*0.7), chromeMat);
+      th.position.set(caisX, caisY + s*(caisH/2 + tw/2), -caisD*0.35); g.add(th);
+      const tv = new THREE.Mesh(new THREE.BoxGeometry(tw, caisH, caisD*0.7), chromeMat);
+      tv.position.set(caisX + s*(caisW/2 + tw/2), caisY, -caisD*0.35); g.add(tv);
+    });
+  } else {
+
+  const f = drapeau ? { w:1.0, h:1.2, d:0.06 } : { w:4.0, h:1.2, d:(type==='caisson'?0.52:0.12) };
+  const cd = (type==='pushthrough' || type==='drapeau') ? 0.03 : (type==='caisson' ? 0.003 : f.d);
+
+  // Panneau (face avant à z=0, pas de vis)
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(f.w, f.h, f.d), M.panel);
+  panel.position.set(0, 0, -f.d/2); g.add(panel);
+  if (!drapeau && type!=='caisson'){
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(f.w+0.1, f.h+0.1, Math.max(0.05,f.d*0.5)), new THREE.MeshStandardMaterial({ color:0xa0a8b0, roughness:0.2, metalness:0.95 }));
+    trim.position.set(0, 0, -f.d-0.03); g.add(trim);
+  }
+  if (type==='caisson'){
+    // Bezel chrome autour de la face avant (effet boîte à bijoux)
+    const bzMat = new THREE.MeshStandardMaterial({ color:0xcdd2de, roughness:0.06, metalness:0.98 });
+    const bz=0.055, bd=0.09;
+    [-1,1].forEach(s=>{
+      const th = new THREE.Mesh(new THREE.BoxGeometry(f.w+bz*2, bz, bd), bzMat);
+      th.position.set(0, s*(f.h/2+bz/2), -bd/2); g.add(th);
+      const tv = new THREE.Mesh(new THREE.BoxGeometry(bz, f.h, bd), bzMat);
+      tv.position.set(s*(f.w/2+bz/2), 0, -bd/2); g.add(tv);
+    });
+  }
+
+  // Caisson : face lumineuse translucide + éclairage interne
+  if (type==='caisson'){
+    const faceMat = new THREE.MeshStandardMaterial({ color:0xeef3ff, emissive:0xdce8ff, emissiveIntensity:1.5, roughness:0.85, metalness:0 });
+    const facePlane = new THREE.Mesh(new THREE.PlaneGeometry(f.w-0.03, f.h-0.03), faceMat);
+    facePlane.position.set(0, 0, 0.002); g.add(facePlane);
+    const ptl = new THREE.PointLight(0xdce8ff, 5.0, 7);
+    ptl.position.set(0, 0, -f.d*0.4); g.add(ptl);
+  }
+
+  // Contenu (logo + textes), collé à la face
+  const content = new THREE.Group();
+  if (type==='caisson') content.position.z = 0.004;
+  const logo = logoGroup(M.orange, M.blue, M.squareSide);
+  if (drapeau){
+    // Logo centré dans la moitié supérieure
+    logo.scale.set(0.22, 0.22, 0.10); logo.position.set(0, 0.21, 0.001);
+    content.add(logo);
+    // Typographie dans la moitié inférieure
+    content.add(textHolder('AGS',       FONTS.bold, 0.27,  cd, [M.letters,M.lettersSide], 0, -0.27));
+    content.add(textHolder('ENSEIGNES', FONTS.reg,  0.092, cd, [M.sub,M.subSide],         0, -0.47));
+  } else {
+    { const s=0.42; const tz = type==='pushthrough'? s*0.35 : (type==='caisson'? 0.004 : s); logo.scale.set(s, s, tz); } logo.position.set(-1.35, 0, 0.001);
+    content.add(logo);
+    content.add(textHolder('AGS', FONTS.bold, 0.55, cd, [M.letters,M.lettersSide], 0.45, 0.08));
+    content.add(textHolder('ENSEIGNES', FONTS.reg, 0.15, cd, [M.sub,M.subSide], 0.45, -0.40));
+  }
+  g.add(content);
+
+  // Drapeau : double face (verso identique) + bras parallèle
+  if (drapeau){
+    const back = content.clone(true);
+    back.rotation.y = Math.PI;
+    back.position.z = -f.d; // après rotation π, local+z→monde-z : les enfants à z=0.001 sortent bien de la face arrière
+    g.add(back);
+    const bmat = new THREE.MeshStandardMaterial({ color:0x3a4150, roughness:0.4, metalness:0.85 });
+    const armLen = 0.35, zc = -f.d/2;
+    [ f.h*0.34, -f.h*0.34 ].forEach(yy=>{
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(armLen, 0.05, 0.05), bmat);
+      arm.position.set(-f.w/2 - armLen/2, yy, zc); g.add(arm);
+    });
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.05, f.h*0.9, 0.12), bmat);
+    plate.position.set(-f.w/2 - armLen, 0, zc); g.add(plate);
+  }
+
+  } // end else (non-pylone)
+
+  // Centrer + mettre à l'échelle pour un cadrage constant
+  const box = new THREE.Box3().setFromObject(g);
+  const center = box.getCenter(new THREE.Vector3());
+  g.position.sub(center);
+  const wrap = new THREE.Group(); wrap.add(g);
+  const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z) || 1;
+  wrap.scale.setScalar(3.7 / maxDim);
+  return wrap;
+}
+
+function setType(type){
+  if (current){ scene.remove(current); }
+  currentType = type;
+  current = buildSign(type);
+  scene.add(current);
+  document.querySelectorAll('#tabs button').forEach(b=> b.classList.toggle('active', b.dataset.t===type));
+  document.querySelector('#info h2').innerHTML = '<b>'+TYPES[type].name+'</b>';
+  document.querySelector('#info p').textContent = TYPES[type].desc;
+}
+
+// Onglets
+const tabsEl = document.getElementById('tabs');
+Object.keys(TYPES).forEach(t=>{
+  const b = document.createElement('button'); b.textContent = TYPES[t].name; b.dataset.t = t;
+  b.addEventListener('click', ()=> setType(t)); tabsEl.appendChild(b);
+});
+
+// Resize
+function resize(){ const w=stage.clientWidth, h=stage.clientHeight; renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize);
+
+// Boucle
+let _t = 0;
+function animate(){ requestAnimationFrame(animate); _t += 0.012;
+  if (current){
+    if(currentType==='pylone') current.rotation.y += 0.007;
+    else current.rotation.y = Math.sin(_t*0.50) * (ROT_AMP[currentType]||0.45);
+  }
+  controls.update(); renderer.render(scene, camera); }
+
+// Chargement polices puis démarrage
+const loader = new FontLoader();
+Promise.all([
+  loader.loadAsync('https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json'),
+  loader.loadAsync('https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_regular.typeface.json'),
+]).then(([bold, reg])=>{
+  FONTS.bold = bold; FONTS.reg = reg;
+  document.getElementById('loader').remove();
+  resize(); setType('channel'); animate();
+}).catch(()=>{ document.getElementById('loader').textContent = "Erreur de chargement 3D."; });
+  </script>
+</body>
+</html>
